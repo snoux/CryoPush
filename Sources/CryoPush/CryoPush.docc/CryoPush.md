@@ -4,7 +4,17 @@
 
 ## Overview
 
-### 接入顺序
+### SwiftUI 多页面跳转
+
+在 iOS 上可通过 UIApplicationDelegateAdaptor 显式安装 CryoPushDelegate。
+在单个根视图调用 `cryoPush()`，紧接着用 `pushReady(_:)` 控制交付。
+全局 `onPushRoute` 选择模块，目标页面使用 `onPushTap(type:)` 或自定义条件消费点击。
+`onPushReceive` 仅广播实时消息。订阅随视图出现和消失绑定与移除。
+
+队列在内存中保留最近 64 条未消费点击。切换账号时调用
+``APNsManager/clearPendingTaps()``。已有代理时可按下方步骤手动转发。
+
+### 手动接入顺序
 
 1. 在应用目标启用 Push Notifications，通过 SwiftUI 的 UIApplicationDelegateAdaptor 连接应用代理。
 2. 启动时先安装 ``APNsManager/onDeviceToken`` 和消息回调，再调用 ``APNsManager/registerForRemoteNotifications()``。
@@ -19,3 +29,4 @@
 ### 管理通知
 
 - ``APNsManager``
+- ``PushNotification``

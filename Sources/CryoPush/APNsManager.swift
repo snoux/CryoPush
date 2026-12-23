@@ -29,6 +29,14 @@ public final class APNsManager {
     /// 用户响应通知时依次传入完整载荷、系统或自定义操作标识、可选的文本回复。
     public var onResponse: (@MainActor ([AnyHashable: Any], String, String?) -> Void)?
 
+    /// SwiftUI 事件队列，与传统单回调并行工作。
+    let events = PushEvents()
+
+    /// 注销或切换账号时移除未消费的通知点击，不影响已注册的监听器。
+    public func clearPendingTaps() {
+        events.clear()
+    }
+
     /// 封装当前实例使用的系统调用，测试时可替换为内存实现。
     private let system: NotificationSystem
 
@@ -80,6 +88,7 @@ public final class APNsManager {
     /// 转发前台或后台收到的远程通知，不产生点击事件。
     /// - Parameter userInfo: 包含 aps 及业务自定义字段的原始字典。
     public func didReceiveRemoteNotification(_ userInfo: [AnyHashable: Any]) {
+        events.receive(PushNotification(userInfo: userInfo))
         onReceive?(userInfo)
     }
 
@@ -88,11 +97,16 @@ public final class APNsManager {
     ///   - userInfo: 通知内容中的原始字典。
     ///   - actionIdentifier: 系统返回的操作标识，默认为点击通知主体。
     ///   - userText: 文本操作的回复内容，其他操作默认传 nil。
+    ///   - responseID: 同次点击的稳定标识，用于 SwiftUI 队列去重，默认不去重。
     public func didReceiveResponse(
         _ userInfo: [AnyHashable: Any],
         actionIdentifier: String = UNNotificationDefaultActionIdentifier,
-        userText: String? = nil
+        userText: String? = nil,
+        responseID: String? = nil
     ) {
+        if actionIdentifier == UNNotificationDefaultActionIdentifier {
+            events.enqueue(PushNotification(userInfo: userInfo), id: responseID)
+        }
         onResponse?(userInfo, actionIdentifier, userText)
     }
 

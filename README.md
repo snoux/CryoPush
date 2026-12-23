@@ -6,6 +6,97 @@
 
 在 Xcode 中添加本地 Swift Package，将 CryoPush 产品链接到应用目标。在 Signing & Capabilities 中添加 Push Notifications，确认签名包含对应环境的推送权限。仅需要后台静默通知时才需额外启用 Background Modes → Remote notifications。
 
+### 多页面跳转（示例使用 iOS 16+ 的 NavigationStack）
+
+没有现成应用代理时，显式安装 CryoPushDelegate 即可自动注册 APNs。它仅在通知中心代理为空时安装自己，前台远程通知默认显示横幅并播放声音。已有代理、本地通知展示或自定义后台任务请使用下方手动接入方式。
+
+以下示例约定顶层字段为 `{"type":"order","orderId":"42"}`。根视图只切换模块，订单模块维护自己的详情路径。应用登录状态、订单访问权限和字段校验由业务层负责。
+
+```swift
+import SwiftUI
+import CryoPush
+
+/// 应用入口。与下方手动代理示例二选一。
+@main
+@MainActor
+struct ShopApp: App {
+    /// 由 SwiftUI 创建并持有默认代理。
+    @UIApplicationDelegateAdaptor(CryoPushDelegate.self) private var delegate
+
+    /// 加载首页和业务模块。
+    var body: some Scene {
+        WindowGroup { ShopRoot() }
+    }
+}
+
+/// 全局只决定应打开哪个模块。
+struct ShopRoot: View {
+    /// 0 对应首页，1 对应订单。
+    @State private var tab = 0
+    /// 恢复账号并建立导航容器后再打开交付开关。
+    @State private var ready = false
+
+    /// 系统注册和用户主动授权分开进行。
+    var body: some View {
+        TabView(selection: $tab) {
+            Button("开启通知") {
+                Task {
+                    do { _ = try await APNsManager.shared.requestAuthorization() }
+                    catch { print(error.localizedDescription) }
+                }
+            }
+            .tabItem { Label("首页", systemImage: "house") }.tag(0)
+
+            OrdersView()
+                .tabItem { Label("订单", systemImage: "list.bullet") }.tag(1)
+        }
+        .cryoPush()
+        .pushReady(ready)
+        .onPushRoute { notification in
+            if notification.type == "order" { tab = 1 }
+        }
+        .task {
+            // 在此等待实际的登录状态恢复等初始化任务。
+            ready = true
+        }
+    }
+}
+
+/// 将监听挂在导航容器上，进入详情后仍能处理下一次订单点击。
+struct OrdersView: View {
+    /// 当前订单详情路径。
+    @State private var path: [String] = []
+
+    /// 直接替换详情路径，避免反复叠加相同页面。
+    var body: some View {
+        NavigationStack(path: $path) {
+            Text("我的订单")
+                .navigationDestination(for: String.self) { id in
+                    Text("订单详情 " + id)
+                }
+        }
+        .onPushTap(type: "order") { notification in
+            guard let id = notification.userInfo["orderId"] as? String, !id.isEmpty else { return }
+            path = [id]
+        }
+        .onPushReceive(where: { $0.type == "order" }) { _ in
+            // 刷新可见页面的数据，不在接收时跳转。
+        }
+    }
+}
+```
+
+### 交付规则
+
+- 在单个稳定根视图安装一次 `.cryoPush()`，可在它后面加 `.pushReady(ready)`，默认就绪。开关只控制点击。共享队列按进程工作，不区分多个窗口。
+- 冷启动先暂存点击。就绪后先调用唯一的 `.onPushRoute`，再由首个匹配的可见 `.onPushTap` 消费。每次点击只分发一次，目标页尚未出现时继续等待。未匹配项不阻塞后续点击，多次切换 Tab 时以实际出现的页面为准。
+- 其他字段可用 `.onPushTap(where: { $0.userInfo["kind"] as? Int == 3 }) { notification in ... }`。匹配条件应无副作用。进入处理闭包即消费，若登录未完成请提前暂停交付。账号切换时用 `APNsManager.shared.clearPendingTaps()` 清空队列。
+- 监听范围由 SwiftUI 的 onAppear 和 onDisappear 决定。自定义容器仅改变透明度不会注销监听。实时接收可多播，不补发。点击只处理通知主体，自定义操作、回复和关闭走管理器的 onResponse。
+- 内存最多保留最近 64 条待处理点击，超出丢弃最早项，进程退出后清空。默认代理按请求标识与投递时间对最近 64 个响应去重。手动代理可传入稳定的 responseID，原始 onResponse 每次都会调用。避免在两个入口重复跳转。
+- 可在应用初始化时设置 APNsManager.shared.onDeviceToken 和 onRegistrationFailure。默认代理不主动弹授权框。
+
+### 已有 AppDelegate 的手动接入
+
 以下代码可以作为独立示例入口。已有应用请合并到原来的 App 和代理中，保留原有通知中心代理、其他消息处理与展示策略。示例中的回调留给应用实现。
 
 ```swift
@@ -176,7 +267,7 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
 
 ## 使用约定
 
-- 所有管理器操作均在主执行器执行。默认使用共享实例，也可以自行持有一个 APNsManager。每个回调只有一个槽位，重复赋值会替换原处理器。闭包持有业务对象时注意循环引用。
+- 所有管理器操作均在主执行器执行。默认使用共享实例，也可以自行持有一个 APNsManager。管理器的每个原始回调只有一个槽位，重复赋值会替换原处理器。闭包持有业务对象时注意循环引用。
 - 每次启动都注册。授权结果与 APNs 注册结果独立，重启后令牌初始为空。注册失败保留最近一次成功值，该值不能证明当前注册有效。相同令牌会再次回调，账号绑定、解绑和重试由应用处理。参阅 [Apple 注册指南](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns)。
 - 接收事件与用户操作分开转发。系统展示后台通知时，应用可能只收到之后的操作事件。应用负责校验载荷、去重和路由。回调为同步调用，若业务需要后台执行时间，请在应用代理中等待实际工作结束后返回。
 - 在可抛错的异步上下文调用 `try await APNsManager.shared.setBadgeCount(5)` 或 `try await APNsManager.shared.clearBadge()`。负数按零处理。iOS 15 使用同步系统属性，无法回传写入错误。角标显示受系统设置影响。
