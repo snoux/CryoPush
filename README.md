@@ -4,7 +4,10 @@
 
 ## SwiftUI 接入（iOS）
 
-在 Xcode 中添加本地 Swift Package，将 CryoPush 产品链接到应用目标。在 Signing & Capabilities 中添加 Push Notifications，确认签名包含对应环境的推送权限。仅需要后台静默通知时才需额外启用 Background Modes → Remote notifications。
+1. 在 Xcode 中选择 **File → Add Package Dependencies…**，粘贴 [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git)。
+2. 将 **Dependency Rule** 设为 **Up to Next Major Version**，起始版本填 `1.0.0`。如需固定版本，选择 **Exact Version** 并填写 `1.0.0`。
+3. 点击 **Add Package**，将 `CryoPush` 产品添加到应用目标，在 Swift 文件中使用 `import CryoPush`。
+4. 在 **Signing & Capabilities** 中添加 **Push Notifications**，确认签名包含对应环境的推送权限。如需后台静默通知，再启用 **Background Modes → Remote notifications**。
 
 ### 多页面跳转（示例使用 iOS 16+ 的 NavigationStack）
 
