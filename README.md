@@ -1,3 +1,5 @@
+![CryoPush — NATIVE APNs SDK](./assets/cover.svg)
+
 # CryoPush
 
 纯 Swift 的 Apple 远程通知客户端，零第三方依赖。保留 Swift 6.4 包配置，支持 iOS 15+ 和 macOS 13+。界面示例使用 SwiftUI，iOS 的系统注册与代理桥接使用 UIKit，macOS 注册使用 AppKit。包内没有界面、代理替换、网络层或持久化。
