@@ -8,9 +8,9 @@ Register with APNs, request permission and handle notifications in SwiftUI. Requ
 
 ## Install
 
-In Xcode, choose **File → Add Package Dependencies…**, enter [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git), select **Exact Version** [1.0.0](https://github.com/snoux/CryoPush/releases/tag/1.0.0) and link CryoPush to the app target. Enable **Signing & Capabilities → Push Notifications**. For silent background work also enable **Background Modes → Remote notifications**.
+In Xcode, choose **File → Add Package Dependencies…**, enter [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git), select **Exact Version** [1.0.1](https://github.com/snoux/CryoPush/releases/tag/1.0.1) and link CryoPush to the app target. Enable **Signing & Capabilities → Push Notifications**. For silent background work also enable **Background Modes → Remote notifications**.
 
-**Development build** — Use a local package to test pending tap deduplication, subscription priority, cancellation during broadcasts and queue changes during callbacks. These fixes are unreleased.
+**Fixes in 1.0.1** Duplicate taps are queued only once while the page loads. Updating a listener preserves its position. Unsubscribing during a broadcast takes effect immediately. Clearing the queue inside a callback leaves newly queued events intact.
 
 ## Handle a tap
 

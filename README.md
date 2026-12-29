@@ -8,9 +8,9 @@
 
 ## 安装
 
-在 Xcode 的 **File → Add Package Dependencies…** 输入 [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git)，选择 **Exact Version** 和 [1.0.0](https://github.com/snoux/CryoPush/releases/tag/1.0.0)，把 CryoPush 加到应用目标。启用 **Signing & Capabilities → Push Notifications**。静默后台任务另需 **Background Modes → Remote notifications**。
+在 Xcode 的 **File → Add Package Dependencies…** 输入 [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git)，选择 **Exact Version** 和 [1.0.1](https://github.com/snoux/CryoPush/releases/tag/1.0.1)，把 CryoPush 加到应用目标。启用 **Signing & Capabilities → Push Notifications**。静默后台任务另需 **Background Modes → Remote notifications**。
 
-**开发版** 使用本地包。相较 1.0.0，修复了等待中的点击去重、监听器替换顺序、广播中注销和回调重入时的队列处理。修复尚未发布。
+**1.0.1 修复** 等待页面就绪时，重复的通知点击只入队一次。更新监听器保留原有顺序，广播期间注销立即生效，回调中清空队列也不会误消费新事件。
 
 ## 跑通一次点击
 

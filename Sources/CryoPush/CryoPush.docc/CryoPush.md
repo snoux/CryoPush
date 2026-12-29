@@ -8,10 +8,10 @@ Register with APNs, request permissions and handle notifications in SwiftUI.
 
 ### 安装与验证 / Install and verify
 
-Xcode 添加 `https://github.com/snoux/CryoPush.git`，选择正式版 1.0.0。开发版的队列和订阅修复需使用本地包。
+Xcode 添加 `https://github.com/snoux/CryoPush.git`，选择正式版 1.0.1。
 在 iOS 上安装默认代理后，将以下代码放入根视图。点击按钮应输出 order，无需真实推送。
 
-Add `https://github.com/snoux/CryoPush.git` at release 1.0.0 in Xcode. Queue and subscription fixes require the local development package.
+Add `https://github.com/snoux/CryoPush.git` at version 1.0.1 in Xcode.
 With the iOS bridge installed, use this root view. Tapping the button prints order without sending a push.
 
 ```swift
