@@ -3,16 +3,16 @@ import Testing
 import UserNotifications
 @testable import CryoPush
 
-/// 每个用例单独创建管理器，无需系统权限、签名或网络。
+/// 每个用例单独创建管理器，无需系统权限、签名或网络。 Isolate each test from platform services.
 @MainActor
 struct CryoPushTests {
-    /// 用于检查错误是否被原样传递的模拟故障。
+    /// 用于检查错误是否被原样传递的模拟故障。 Model a system error for propagation tests.
     enum Failure: Error {
-        /// 表示模拟系统调用失败。
+        /// 表示模拟系统调用失败。 Simulate an unavailable operation.
         case unavailable
     }
 
-    /// 验证授权选项、拒绝结果、实时状态查询以及独立注册。
+    /// 验证授权选项、拒绝结果、实时状态查询以及独立注册。 Verify denial, options, live status and independent registration.
     @Test func authorizationAndRegistration() async throws {
         var requests: [UNAuthorizationOptions] = []
         var registrations = 0
@@ -34,7 +34,7 @@ struct CryoPushTests {
         #expect(registrations == 1)
     }
 
-    /// 验证任意长度、前导零、重复注册、失败保留和令牌轮换。
+    /// 验证任意长度、前导零、重复注册、失败保留和令牌轮换。 Check encoding, duplicates, failure and rotation.
     @Test func tokenLifecycle() {
         let manager = APNsManager()
         var tokens: [Data] = []
@@ -56,7 +56,7 @@ struct CryoPushTests {
         #expect(tokens == [first, first, Data([1])])
     }
 
-    /// 验证接收和操作各自独立，保留嵌套载荷与文本回复。
+    /// 验证接收和操作各自独立，保留嵌套载荷与文本回复。 Keep nested content and replies on separate channels.
     @Test func notificationEvents() {
         let manager = APNsManager()
         let payload: [AnyHashable: Any] = ["aps": ["badge": 3], "id": "abc"]
@@ -80,7 +80,7 @@ struct CryoPushTests {
         #expect(replies == [nil, "收到"])
     }
 
-    /// 验证正数、负数归零和主动清除均传入正确数量。
+    /// 验证正数、负数归零和主动清除均传入正确数量。 Check normalization and badge removal.
     @Test func badgeCounts() async throws {
         var counts: [Int] = []
         let manager = APNsManager(system: .init(
@@ -93,7 +93,7 @@ struct CryoPushTests {
         #expect(counts == [8, 0, 0])
     }
 
-    /// 验证授权失败和角标失败不会被吞掉。
+    /// 验证授权失败和角标失败不会被吞掉。 Propagate authorization and badge errors.
     @Test func systemErrors() async {
         let manager = APNsManager(system: .init(
             status: { .denied }, authorize: { _ in throw Failure.unavailable },

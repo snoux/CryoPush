@@ -2,9 +2,28 @@
 
 在 SwiftUI 应用中按需申请通知权限、注册 APNs 并处理远程通知。
 
+Register with APNs, request permissions and handle notifications in SwiftUI.
+
 ## Overview
 
-### SwiftUI 多页面跳转
+### 安装与验证 / Install and verify
+
+Xcode 添加 `https://github.com/snoux/CryoPush.git`，选择正式版 1.0.0。开发版的队列和订阅修复需使用本地包。
+在 iOS 上安装默认代理后，将以下代码放入根视图。点击按钮应输出 order，无需真实推送。
+
+Add `https://github.com/snoux/CryoPush.git` at release 1.0.0 in Xcode. Queue and subscription fixes require the local development package.
+With the iOS bridge installed, use this root view. Tapping the button prints order without sending a push.
+
+```swift
+Button("Test") {
+    APNsManager.shared.didReceiveResponse(["type": "order"])
+}
+.cryoPush()
+.onPushTap(type: "order") { _ in print("order") }
+```
+
+
+### SwiftUI 多页面跳转 / Route taps
 
 在 iOS 上可通过 UIApplicationDelegateAdaptor 显式安装 CryoPushDelegate。
 在单个根视图调用 `cryoPush()`，紧接着用 `pushReady(_:)` 控制交付。
@@ -14,7 +33,11 @@
 队列在内存中保留最近 64 条未消费点击。切换账号时调用
 ``APNsManager/clearPendingTaps()``。已有代理时可按下方步骤手动转发。
 
-### 手动接入顺序
+Opt into CryoPushDelegate using UIApplicationDelegateAdaptor on iOS. Apply `cryoPush()` followed by `pushReady(_:)` to one root.
+Use onPushRoute for module selection and onPushTap for page navigation. Active onPushReceive subscriptions get live events only.
+Clear the in-memory queue of up to 64 taps with `clearPendingTaps()` when switching accounts.
+
+### 手动接入顺序 / Forward callbacks
 
 1. 在应用目标启用 Push Notifications，通过 SwiftUI 的 UIApplicationDelegateAdaptor 连接应用代理。
 2. 启动时先安装 ``APNsManager/onDeviceToken`` 和消息回调，再调用 ``APNsManager/registerForRemoteNotifications()``。
@@ -24,9 +47,16 @@
 
 管理器仅在内存保留最近一次成功的令牌。请在每次启动时注册，并由应用将当前令牌交给自己的服务端。
 
+Enable Push Notifications. Bind token and event callbacks before registering on each launch. Forward registration success or failure, delivery and responses through your delegate. Upload the in-memory token from your app. Request permission on user action and refresh status on return from Settings. The app owns presentation, business deduplication, navigation and background completion.
+
+### 排查 / Troubleshoot
+
+收不到点击时检查代理和就绪开关。授权被拒后引导用户前往系统设置。
+For missing taps, check the delegate and readiness gate. Direct users to Settings after denial.
+
 ## Topics
 
-### 管理通知
+### 管理通知 / Manage notifications
 
 - ``APNsManager``
 - ``PushNotification``

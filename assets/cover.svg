@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" xml:lang="en" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
 <title id="title">CryoPush</title>
-<desc id="desc">NATIVE APNs SDK — PERMISSION  /  DELIVERY  /  ROUTING</desc>
+<desc id="desc">SWIFT PUSH SDK — APNS  /  DELIVERY  /  ROUTING</desc>
 <defs>
   <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0B1526"/><stop offset=".57" stop-color="#111F34"/><stop offset="1" stop-color="#172A40"/></linearGradient>
   <radialGradient id="glow" cx=".81" cy=".48" r=".58"><stop stop-color="#30294D" stop-opacity=".80"/><stop offset="1" stop-color="#30294D" stop-opacity="0"/></radialGradient>
@@ -23,9 +23,9 @@
   <text x="142" y="125" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="4" fill="#D1DFEF">CRYO SERIES</text>
   <path d="M94 186H160" stroke="#C9B6FF" stroke-width="4" stroke-linecap="round"/>
   <text x="88" y="337" font-family="Arial, Helvetica, sans-serif" font-size="93" font-weight="700" letter-spacing="-3.9" fill="#F5F8FF">CryoPush</text>
-  <text x="94" y="399" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" letter-spacing="2.4" fill="#C9B6FF">NATIVE APNs SDK</text>
+  <text x="94" y="399" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" letter-spacing="2.4" fill="#C9B6FF">SWIFT PUSH SDK</text>
   <path d="M94 449h637" stroke="#B6C9E2" stroke-opacity=".16"/>
-  <text x="94" y="493" font-family="Arial, Helvetica, sans-serif" font-size="21" letter-spacing="1.1" fill="#B1C4DA">PERMISSION  /  DELIVERY  /  ROUTING</text>
+  <text x="94" y="493" font-family="Arial, Helvetica, sans-serif" font-size="21" letter-spacing="1.1" fill="#B1C4DA">APNS  /  DELIVERY  /  ROUTING</text>
   <g opacity=".48" fill="none" stroke="#C9B6FF">
     <circle cx="1004" cy="352" r="213" stroke-opacity=".2" stroke-width="1.4"/>
     <circle cx="1004" cy="352" r="190" stroke-opacity=".33" stroke-width="1" stroke-dasharray="2 8"/>
