@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="1100" viewBox="0 0 940 1100" role="img" aria-labelledby="title desc">
+<title id="title">CryoPush · Notification delivery</title><desc id="desc">If B arrives before onPushTap handles A, only B is delivered. Replies and custom actions never replace B.</desc>
+<rect width="940" height="1100" rx="18" fill="#0c192b"/>
+<g font-family="system-ui, -apple-system, PingFang SC, sans-serif">
+<text x="40" y="55" text-anchor="start" font-size="26" font-weight="750" fill="#eef6ff">CryoPush</text>
+<text x="900" y="55" text-anchor="end" font-size="16" font-weight="600" fill="#acc3da">1.0.2　/　Notification delivery</text>
+<rect x="40" y="86" width="420" height="96" rx="13" fill="#113247" stroke="#22657c"/>
+<text x="250" y="126" text-anchor="middle" font-size="20" font-weight="700" fill="#eef6ff">Remote notification</text>
+<text x="250" y="156" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Live delivery is independent of pushReady</text>
+<path d="M250 185v24m-6 -6 6 6 6 -6" fill="none" stroke="#62dbfb" stroke-width="2"/>
+<rect x="40" y="214" width="420" height="96" rx="13" fill="#103932" stroke="#288773"/>
+<text x="250" y="254" text-anchor="middle" font-size="20" font-weight="700" fill="#5aebbd">onPushReceive</text>
+<text x="250" y="284" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Notify current matches only, without replay</text>
+<rect x="480" y="86" width="420" height="96" rx="13" fill="#113247" stroke="#22657c"/>
+<text x="690" y="126" text-anchor="middle" font-size="20" font-weight="700" fill="#eef6ff">Notification response</text>
+<text x="690" y="156" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Body tap, reply or custom action</text>
+<path d="M690 185v24m-6 -6 6 6 6 -6" fill="none" stroke="#62dbfb" stroke-width="2"/>
+<rect x="480" y="214" width="420" height="96" rx="13" fill="#103932" stroke="#288773"/>
+<text x="690" y="254" text-anchor="middle" font-size="20" font-weight="700" fill="#5aebbd">onResponse</text>
+<text x="690" y="284" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Forward every response, including duplicates</text>
+<path d="M40 347H250 M690 347H900 M40 1020H900" stroke="#30465c"/>
+<text x="470" y="353" text-anchor="middle" font-size="17" font-weight="600" fill="#acc3da">Only notification body taps continue below</text>
+<rect x="40" y="385" width="470" height="96" rx="13" fill="#14293f" stroke="#2b4761"/>
+<text x="275" y="425" text-anchor="middle" font-size="20" font-weight="700" fill="#eef6ff">Identify a new tap</text>
+<text x="275" y="455" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Deduplicate by responseID</text>
+<rect x="54" y="416" width="34" height="34" rx="8" fill="#203d55" stroke="#203d55"/>
+<text x="71" y="439" text-anchor="middle" font-size="15" font-weight="700" fill="#65ddfd">01</text>
+<path d="M510 433h41" stroke="#f6ce8e" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="568" y="426" text-anchor="start" font-size="17" font-weight="650" fill="#f6ce8e">Duplicate response</text>
+<text x="568" y="453" text-anchor="start" font-size="15" font-weight="400" fill="#bfd2e6">Keep the current tap and skip the replay</text>
+<path d="M275 484v24m-6 -6 6 6 6 -6" fill="none" stroke="#62dbfb" stroke-width="2"/>
+<rect x="40" y="513" width="470" height="96" rx="13" fill="#14293f" stroke="#2b4761"/>
+<text x="275" y="553" text-anchor="middle" font-size="20" font-weight="700" fill="#eef6ff">Check readiness</text>
+<text x="275" y="583" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Continue when pushReady is true</text>
+<rect x="54" y="544" width="34" height="34" rx="8" fill="#203d55" stroke="#203d55"/>
+<text x="71" y="567" text-anchor="middle" font-size="15" font-weight="700" fill="#65ddfd">02</text>
+<path d="M510 561h41" stroke="#f6ce8e" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="568" y="554" text-anchor="start" font-size="17" font-weight="650" fill="#f6ce8e">Not ready</text>
+<text x="568" y="581" text-anchor="start" font-size="15" font-weight="400" fill="#bfd2e6">Keep only the latest tap until ready</text>
+<path d="M275 612v24m-6 -6 6 6 6 -6" fill="none" stroke="#62dbfb" stroke-width="2"/>
+<rect x="40" y="641" width="470" height="96" rx="13" fill="#222946" stroke="#504f78"/>
+<text x="275" y="681" text-anchor="middle" font-size="20" font-weight="700" fill="#eef6ff">Notify the router</text>
+<text x="275" y="711" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Call the first onPushRoute if present</text>
+<rect x="54" y="672" width="34" height="34" rx="8" fill="#393c61" stroke="#393c61"/>
+<text x="71" y="695" text-anchor="middle" font-size="15" font-weight="700" fill="#cebdff">03</text>
+<path d="M510 689h41" stroke="#f6ce8e" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="568" y="682" text-anchor="start" font-size="17" font-weight="650" fill="#f6ce8e">Routing does not consume a tap</text>
+<text x="568" y="709" text-anchor="start" font-size="15" font-weight="400" fill="#bfd2e6">Matching also works without a router</text>
+<path d="M275 740v24m-6 -6 6 6 6 -6" fill="none" stroke="#62dbfb" stroke-width="2"/>
+<rect x="40" y="769" width="470" height="96" rx="13" fill="#222946" stroke="#504f78"/>
+<text x="275" y="809" text-anchor="middle" font-size="20" font-weight="700" fill="#eef6ff">Find a tap handler</text>
+<text x="275" y="839" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Check onPushTap in registration order</text>
+<rect x="54" y="800" width="34" height="34" rx="8" fill="#393c61" stroke="#393c61"/>
+<text x="71" y="823" text-anchor="middle" font-size="15" font-weight="700" fill="#cebdff">04</text>
+<path d="M510 817h41" stroke="#f6ce8e" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="568" y="810" text-anchor="start" font-size="17" font-weight="650" fill="#f6ce8e">No match yet</text>
+<text x="568" y="837" text-anchor="start" font-size="15" font-weight="400" fill="#bfd2e6">Wait for a match or a newer tap</text>
+<path d="M275 868v24m-6 -6 6 6 6 -6" fill="none" stroke="#62dbfb" stroke-width="2"/>
+<rect x="40" y="897" width="860" height="96" rx="13" fill="#103932" stroke="#288773"/>
+<text x="470" y="937" text-anchor="middle" font-size="20" font-weight="700" fill="#5aebbd">Deliver to the first matching subscriber</text>
+<text x="470" y="967" text-anchor="middle" font-size="16" font-weight="400" fill="#bfd2e6">Clear the pending tap and call onPushTap once</text>
+<text x="470" y="1060" text-anchor="middle" font-size="15" font-weight="400" fill="#bfd2e6">If B arrives before onPushTap handles A, only B is delivered. Replies and custom actions never replace B.</text>
+</g></svg>

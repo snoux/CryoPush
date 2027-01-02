@@ -29,10 +29,10 @@ public final class APNsManager {
     /// 用户响应通知时依次传入完整载荷、系统或自定义操作标识、可选的文本回复。 Receives the payload, action identifier and optional reply for every response, including duplicates.
     public var onResponse: (@MainActor ([AnyHashable: Any], String, String?) -> Void)?
 
-    /// SwiftUI 事件队列，与传统单回调并行工作。 Feeds SwiftUI independently of the raw callbacks.
+    /// SwiftUI 事件分发，与传统单回调并行工作。 Feeds SwiftUI independently of the raw callbacks.
     let events = PushEvents()
 
-    /// 注销或切换账号时移除未消费的通知点击，不影响已注册的监听器。 Discard queued taps on logout without removing listeners or recent deduplication IDs.
+    /// 注销或切换账号时移除未消费的通知点击，不影响已注册的监听器和去重记录。 Discard the pending tap on logout without removing listeners or recent deduplication IDs.
     public func clearPendingTaps() {
         events.clear()
     }
@@ -92,22 +92,26 @@ public final class APNsManager {
         onReceive?(userInfo)
     }
 
-    /// 转发通知点击、操作按钮或文本回复，不重复触发接收事件。 Forward all actions to the raw callback. Only default taps enter the SwiftUI queue.
+    /// 原始回调接收每次响应。仅主体点击参与 SwiftUI 分发，等待期间只保留最新一次。
+    /// 已就绪时可在原始回调后立即交付。 Raw callbacks receive every response. Only body taps reach SwiftUI.
+    /// A ready listener can receive the tap immediately after the raw callback. Only the newest pending tap is retained.
     /// - Parameters:
     ///   - userInfo: 通知内容中的原始字典。 Original notification content dictionary.
     ///   - actionIdentifier: 系统返回的操作标识，默认为点击通知主体。 System action identifier, defaulting to a tap on the notification body.
     ///   - userText: 文本操作的回复内容，其他操作默认传 nil。 Text reply, nil for other actions.
-    ///   - responseID: 同次点击的稳定标识，用于 SwiftUI 队列去重，默认不去重。 Stable ID shared by duplicate paths. Nil disables SwiftUI deduplication.
+    ///   - responseID: 同次点击的稳定标识，用于 SwiftUI 点击去重，默认不去重。 Stable ID shared by duplicate paths. Nil disables SwiftUI deduplication.
     public func didReceiveResponse(
         _ userInfo: [AnyHashable: Any],
         actionIdentifier: String = UNNotificationDefaultActionIdentifier,
         userText: String? = nil,
         responseID: String? = nil
     ) {
-        if actionIdentifier == UNNotificationDefaultActionIdentifier {
-            events.enqueue(PushNotification(userInfo: userInfo), id: responseID)
+        func forwardRaw() { onResponse?(userInfo, actionIdentifier, userText) }
+        guard actionIdentifier == UNNotificationDefaultActionIdentifier else {
+            forwardRaw()
+            return
         }
-        onResponse?(userInfo, actionIdentifier, userText)
+        events.receiveTap(PushNotification(userInfo: userInfo), id: responseID, forwardRaw: forwardRaw)
     }
 
     /// 更新应用图标上的角标，不修改通知中心里的消息。 Set the app icon badge independently of notification removal.

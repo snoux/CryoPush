@@ -13,18 +13,18 @@ struct PushEventsTests {
         var trace: [String] = []
         manager.didReceiveResponse(["type": "order", "id": "42"], responseID: "a")
         events.listen(UUID(), .route { trace.append($0.type ?? "") })
-        events.drain()
+        events.deliverPending()
         #expect(trace.isEmpty)
         events.setReady(true)
-        events.drain()
+        events.deliverPending()
         #expect(trace == ["order"])
         let page = UUID()
         events.listen(page, .tap({ $0.type == "order" }, { trace.append($0.userInfo["id"] as? String ?? "") }))
-        events.drain()
+        events.deliverPending()
         events.remove(page)
         events.listen(page, .tap({ _ in true }, { _ in trace.append("duplicate") }))
         manager.didReceiveResponse(["type": "order"], responseID: "a")
-        events.drain()
+        events.deliverPending()
         #expect(trace == ["order", "42"])
     }
 
@@ -39,10 +39,10 @@ struct PushEventsTests {
         events.listen(UUID(), .tap({ _ in true }, { _ in trace.append(2) }))
         events.listen(UUID(), .route { _ in trace.append(0) })
         manager.didReceiveResponse([:])
-        events.drain()
+        events.deliverPending()
         events.remove(first)
         manager.didReceiveResponse([:])
-        events.drain()
+        events.deliverPending()
         #expect(trace == [0, 1, 0, 2])
     }
 
@@ -57,10 +57,10 @@ struct PushEventsTests {
         }))
         manager.didReceiveResponse(["kind": 1])
         for id in 1...2 { manager.didReceiveResponse(["kind": 3, "id": id]) }
-        events.drain()
+        events.deliverPending()
         manager.clearPendingTaps()
         events.listen(UUID(), .tap({ _ in true }, { _ in ids.append(-1) }))
-        events.drain()
+        events.deliverPending()
         #expect(ids == [1, 2])
     }
 
@@ -80,11 +80,11 @@ struct PushEventsTests {
         manager.onResponse = { _, _, _ in trace.append("raw") }
         manager.didReceiveResponse([:], actionIdentifier: "reply")
         manager.didReceiveResponse([:], actionIdentifier: UNNotificationDismissActionIdentifier)
-        events.drain()
+        events.deliverPending()
         #expect(trace == ["a", "b", "b", "raw", "raw"])
     }
 
-    /// 验证真实异步调度及路由回调内暂停后的恢复，不手动触发队列。 Pause and resume delivery during asynchronous routing.
+    /// 验证真实异步调度及路由回调内暂停后的恢复，不手动触发分发。 Pause and resume delivery during asynchronous routing.
     @Test func asynchronousDelivery() async {
         let manager = APNsManager()
         let events = manager.events
@@ -114,30 +114,81 @@ extension PushEventsTests {
         events.listen(UUID(), .tap({ _ in true }, { _ in result = 2 }))
         events.listen(first, .tap({ _ in true }, { _ in result = 3 }))
         events.setReady(true)
-        events.enqueue(.init(userInfo: [:]), id: nil)
-        events.drain()
+        events.receiveTap(.init(userInfo: [:]), id: nil)
+        events.deliverPending()
         #expect(result == 3)
     }
 
-    /// 等待页面期间仍需去重。 Keep pending IDs protected beyond the recent history.
-    @Test func pendingIDSurvivesHistoryRotation() {
-        let events = PushEvents()
-        events.setReady(true)
-        events.listen(UUID(), .tap({ $0.type == "other" }, { _ in }))
-        let order = PushNotification(userInfo: ["type": "order"])
-        events.enqueue(order, id: "cold")
-        for i in 0..<64 {
-            events.enqueue(.init(userInfo: ["type": "other"]), id: String(i))
-            events.drain()
+    /// 暂停时只有最后一个独立点击会交付。重复响应和操作按钮不覆盖它。
+    /// Only the latest distinct tap survives a pause. Replays and other actions still reach the raw callback.
+    @Test func latestDistinctTapWins() {
+        let manager = APNsManager()
+        let events = manager.events
+        var raw: [String] = []
+        var routed: [String] = []
+        var taps: [String] = []
+        manager.onResponse = { info, _, _ in raw.append(info["type"] as? String ?? "") }
+        events.listen(UUID(), .route { routed.append($0.type ?? "") })
+        events.listen(UUID(), .tap({ _ in true }, { taps.append($0.type ?? "") }))
+        for id in ["A", "B", "A"] {
+            manager.didReceiveResponse(["type": id], responseID: id)
         }
-        events.enqueue(order, id: "cold")
-        var count = 0
-        events.listen(UUID(), .tap({ _ in true }, { _ in count += 1 }))
-        events.drain()
-        #expect(count == 1)
+        manager.didReceiveResponse(["type": "reply"], actionIdentifier: "reply")
+        #expect(raw == ["A", "B", "A", "reply"])
+        #expect(routed.isEmpty && taps.isEmpty)
+        events.setReady(true)
+        events.deliverPending()
+        #expect(routed == ["B"])
+        #expect(taps == ["B"])
     }
 
-    /// 回调内退出账号后不能交付旧事件。 Replacing the queue must invalidate the current match.
+    /// 已路由但未匹配的点击也会被替换，旧监听器出现时不补发。 A routed tap can still be superseded.
+    @Test func replaceWhileAwaitingListener() {
+        let manager = APNsManager()
+        let events = manager.events
+        var trace: [String] = []
+        events.listen(UUID(), .route { trace.append("route " + ($0.type ?? "")) })
+        events.setReady(true)
+        for id in ["A", "B"] { manager.didReceiveResponse(["type": id]) }
+        events.listen(UUID(), .tap({ $0.type == "A" }, { _ in trace.append("old") }))
+        events.deliverPending()
+        events.listen(UUID(), .tap({ $0.type == "B" }, { _ in trace.append("new") }))
+        events.deliverPending()
+        #expect(trace == ["route A", "route B", "new"])
+    }
+
+    /// 原始回调可以清除本次点击，清除后仍防止同次响应重放。 Clearing a tap preserves deduplication.
+    @Test func clearDuringRawCallback() {
+        let manager = APNsManager()
+        var taps: [String] = []
+        manager.events.setReady(true)
+        manager.events.listen(UUID(), .tap({ _ in true }, { taps.append($0.type ?? "") }))
+        manager.onResponse = { [weak manager] _, _, _ in manager?.clearPendingTaps() }
+        manager.didReceiveResponse(["type": "A"], responseID: "a")
+        manager.onResponse = nil
+        manager.didReceiveResponse(["type": "A"], responseID: "a")
+        manager.didReceiveResponse(["type": "B"], responseID: "b")
+        #expect(taps == ["B"])
+    }
+
+    /// 路由期间到达的新点击须重新路由，不能被旧回调消费。 A replacement must get its own routing pass.
+    @Test func replaceDuringRoute() async {
+        let events = PushEvents()
+        var trace: [String] = []
+        events.listen(UUID(), .route { [weak events] note in
+            trace.append(note.type ?? "")
+            if note.type == "A" {
+                events?.receiveTap(.init(userInfo: ["type": "B"]), id: "b")
+            }
+        })
+        events.listen(UUID(), .tap({ _ in true }, { trace.append("tap " + ($0.type ?? "")) }))
+        events.setReady(true)
+        events.receiveTap(.init(userInfo: ["type": "A"]), id: "a")
+        for _ in 0..<100 where trace.count < 3 { await Task.yield() }
+        #expect(trace == ["A", "B", "tap B"])
+    }
+
+    /// 回调内退出账号后不能交付旧事件。 Replacing the pending tap must invalidate the current match.
     @Test func replaceDuringMatch() {
         let events = PushEvents()
         var result: [String] = []
@@ -145,13 +196,13 @@ extension PushEventsTests {
         events.listen(UUID(), .tap({ [weak events] note in
             if note.type == "old" {
                 events?.clear()
-                events?.enqueue(.init(userInfo: ["type": "new"]), id: nil)
+                events?.receiveTap(.init(userInfo: ["type": "new"]), id: nil)
             }
             return true
         }, { result.append($0.type ?? "") }))
-        events.enqueue(.init(userInfo: ["type": "old"]), id: nil)
-        events.drain()
-        events.drain()
+        events.receiveTap(.init(userInfo: ["type": "old"]), id: nil)
+        events.deliverPending()
+        events.deliverPending()
         #expect(result == ["new"])
     }
 
@@ -181,19 +232,69 @@ extension PushEventsTests {
                 group.addTask { await manager.didReceiveResponse([:], responseID: "same") }
             }
         }
-        manager.events.drain()
+        manager.events.deliverPending()
         #expect(raw == 100)
         #expect(taps == 1)
     }
 
-    /// 溢出后保留最近 64 条并按到达顺序消费。 Deliver the newest 64 taps in order after overflow.
-    @Test func overflowAndResume() {
+    /// 没有响应 ID 时也只暂存最新一次点击。 Keep only the latest pending tap even without IDs.
+    @Test func latestTapWithoutID() {
         let events = PushEvents()
         var result: [Int] = []
         events.listen(UUID(), .tap({ _ in true }, { result.append($0.userInfo["id"] as? Int ?? -1) }))
-        for id in 0..<80 { events.enqueue(.init(userInfo: ["id": id]), id: nil) }
+        for id in 0..<80 { events.receiveTap(.init(userInfo: ["id": id]), id: nil) }
         events.setReady(true)
-        events.drain()
-        #expect(result == Array(16..<80))
+        events.deliverPending()
+        #expect(result == [79])
+    }
+}
+
+extension PushEventsTests {
+    /// 真实调度下，暂停期间只交付最后一次独立点击。 Resume without manually triggering delivery.
+    @Test func resumeLatestTap() async {
+        let manager = APNsManager()
+        let events = manager.events
+        var trace: [String] = []
+        events.listen(UUID(), .route { trace.append("route " + ($0.type ?? "")) })
+        events.listen(UUID(), .tap({ _ in true }, { trace.append("tap " + ($0.type ?? "")) }))
+        events.setReady(false)
+        for type in ["A", "B", "C", "B"] {
+            manager.didReceiveResponse(["type": type], responseID: type)
+        }
+        await Task.yield()
+        #expect(trace.isEmpty)
+        events.setReady(true)
+        for _ in 0..<100 where trace.count < 2 { await Task.yield() }
+        #expect(trace == ["route C", "tap C"])
+    }
+
+    /// 原始回调内的新响应不能被外层点击覆盖。 A nested response supersedes the outer tap before routing.
+    @Test func replaceDuringRawResponse() {
+        let manager = APNsManager()
+        var trace: [String] = []
+        manager.events.setReady(true)
+        manager.events.listen(UUID(), .route { trace.append("route " + ($0.type ?? "")) })
+        manager.events.listen(UUID(), .tap({ _ in true }, { trace.append("tap " + ($0.type ?? "")) }))
+        manager.onResponse = { [weak manager] info, _, _ in
+            let type = info["type"] as? String ?? ""
+            trace.append("raw " + type)
+            if type == "A" { manager?.didReceiveResponse(["type": "B"], responseID: "b") }
+        }
+        manager.didReceiveResponse(["type": "A"], responseID: "a")
+        #expect(trace == ["raw A", "raw B", "route B", "tap B"])
+    }
+
+    /// 已就绪时同一轮的独立点击各交付一次，重复 ID 仅触发原始回调。
+    /// Deliver distinct taps immediately while ready and deduplicate only SwiftUI delivery.
+    @Test func readyDeliveryAndReplay() {
+        let manager = APNsManager()
+        var trace: [String] = []
+        manager.events.setReady(true)
+        manager.events.listen(UUID(), .tap({ _ in true }, { trace.append("tap " + ($0.type ?? "")) }))
+        manager.onResponse = { info, _, _ in trace.append("raw " + (info["type"] as? String ?? "")) }
+        for type in ["A", "B", "A"] {
+            manager.didReceiveResponse(["type": type], responseID: type)
+        }
+        #expect(trace == ["raw A", "tap A", "raw B", "tap B", "raw A"])
     }
 }

@@ -6,7 +6,7 @@ private struct PushReadiness: EnvironmentKey {
     static let defaultValue = true
 }
 
-/// 将根视图生命周期和环境中的就绪状态同步到共享管理器。 Synchronize root visibility and readiness with the shared queue.
+/// 将根视图生命周期和环境中的就绪状态同步到共享管理器。 Synchronize root visibility and readiness with the shared manager.
 @MainActor
 private struct PushRoot: ViewModifier {
     /// 由外层 pushReady 修饰符提供的状态。 Read the outer pushReady value.
@@ -47,7 +47,7 @@ public extension View {
         modifier(PushRoot())
     }
 
-    /// 控制点击交付。请写在 cryoPush() 之后，暂停期间仍可接收实时消息。 Place after cryoPush() to pause taps while keeping live receipts enabled.
+    /// 控制点击交付。请写在 cryoPush() 之后，暂停期间只暂存最新一次点击，实时消息不受影响。 Place after cryoPush(). Pausing keeps only the latest tap and does not affect live receipts.
     /// - Parameter ready: 用户状态与导航容器准备完成时传 true，默认 true。 Pass true once session and navigation are ready. Defaults to true.
     /// - Returns: 携带就绪状态的根视图。 Root carrying the delivery gate.
     func pushReady(_ ready: Bool) -> some View {
@@ -70,10 +70,10 @@ public extension View {
         onPushTap(where: { $0.type == type }, action)
     }
 
-    /// 消费符合条件的点击，未匹配时暂存至页面出现。建议绑定到模块导航容器。 Consume matching taps on a navigation container. Unmatched taps remain queued until a consumer appears.
+    /// 消费符合条件的点击。没有匹配者时只保留最新一次点击。 Consume matching taps. Only the latest unmatched tap is retained.
     /// - Parameters:
     ///   - matches: 无副作用的匹配条件，默认接受所有点击。 Side-effect-free predicate accepting all taps by default.
-    ///   - action: 点击出队后执行一次的业务操作。 Runs once after the tap leaves the queue.
+    ///   - action: 清除暂存后执行一次。 Runs once after the pending tap is cleared.
     /// - Returns: 参与点击匹配的视图。 View eligible for tap delivery.
     func onPushTap(
         where matches: @escaping @MainActor (PushNotification) -> Bool = { _ in true },

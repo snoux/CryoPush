@@ -8,10 +8,10 @@ Register with APNs, request permissions and handle notifications in SwiftUI.
 
 ### 安装与验证 / Install and verify
 
-Xcode 添加 `https://github.com/snoux/CryoPush.git`，选择正式版 1.0.1。
+Xcode 添加 `https://github.com/snoux/CryoPush.git`，选择正式版 1.0.2。
 在 iOS 上安装默认代理后，将以下代码放入根视图。点击按钮应输出 order，无需真实推送。
 
-Add `https://github.com/snoux/CryoPush.git` at version 1.0.1 in Xcode.
+Add `https://github.com/snoux/CryoPush.git` at version 1.0.2 in Xcode.
 With the iOS bridge installed, use this root view. Tapping the button prints order without sending a push.
 
 ```swift
@@ -30,12 +30,16 @@ Button("Test") {
 全局 `onPushRoute` 选择模块，目标页面使用 `onPushTap(type:)` 或自定义条件消费点击。
 `onPushReceive` 仅广播实时消息。订阅随视图出现和消失绑定与移除。
 
-队列在内存中保留最近 64 条未消费点击。切换账号时调用
+从 1.0.2 起，只暂存最新一次未消费的通知主体点击。
+即使已调用 `onPushRoute`，尚未交给 `onPushTap` 的点击仍可被新点击替换。
+最近 64 个响应标识仅用于去重，原始回调仍接收每次响应。切换账号时调用
 ``APNsManager/clearPendingTaps()``。已有代理时可按下方步骤手动转发。
 
 Opt into CryoPushDelegate using UIApplicationDelegateAdaptor on iOS. Apply `cryoPush()` followed by `pushReady(_:)` to one root.
 Use onPushRoute for module selection and onPushTap for page navigation. Active onPushReceive subscriptions get live events only.
-Clear the in-memory queue of up to 64 taps with `clearPendingTaps()` when switching accounts.
+Starting in 1.0.2, SwiftUI keeps only the latest unconsumed body tap,
+even after routing. SwiftUI uses the last 64 response IDs for deduplication. The raw callback receives every response.
+Call `clearPendingTaps()` when switching accounts.
 
 ### 手动接入顺序 / Forward callbacks
 

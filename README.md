@@ -8,9 +8,15 @@
 
 ## 安装
 
-在 Xcode 的 **File → Add Package Dependencies…** 输入 [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git)，选择 **Exact Version** 和 [1.0.1](https://github.com/snoux/CryoPush/releases/tag/1.0.1)，把 CryoPush 加到应用目标。启用 **Signing & Capabilities → Push Notifications**。静默后台任务另需 **Background Modes → Remote notifications**。
+在 Xcode 的 **File → Add Package Dependencies…** 输入 [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git)，选择 **Exact Version** 和 [1.0.2](https://github.com/snoux/CryoPush/releases/tag/1.0.2)，把 CryoPush 加到应用目标。启用 **Signing & Capabilities → Push Notifications**。静默后台任务另需 **Background Modes → Remote notifications**。
 
-**1.0.1 修复** 等待页面就绪时，重复的通知点击只入队一次。更新监听器保留原有顺序，广播期间注销立即生效，回调中清空队列也不会误消费新事件。
+**1.0.2 行为变更**　等待就绪或匹配监听器时，SwiftUI 只保留最新一次通知主体点击。1.0.1 最多暂存 64 次。即使已经调用 `onPushRoute`，新点击仍会替换尚未交给 `onPushTap` 的旧点击。
+
+监听器已就绪且匹配时，`onPushTap` 可以在 `onResponse` 之后、`didReceiveResponse` 返回前执行。需要记录每次操作时，请使用 `onResponse`。
+
+## 通知事件分发
+
+![收到通知时实时广播。点击按响应 ID 去重，等待期间只保留最新一次，交给首个匹配的监听器。](assets/tap-flow-zh.svg)
 
 ## 跑通一次点击
 
@@ -246,7 +252,7 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
 - 没有弹窗时查询 `authorizationStatus()`。拒绝后引导用户到系统设置。注册与展示权限相互独立。
 - 点击丢失时核对代理、顶层 type 和修饰符顺序。单个稳定根视图使用 `.cryoPush().pushReady(ready)`，默认就绪。监听随 onAppear 和 onDisappear 生效。实时接收可多播，不补发。
 - 冷启动先暂存，onPushRoute 选模块，首个匹配的 onPushTap 消费主体点击。其他字段用 `.onPushTap(where: { $0.userInfo["kind"] as? Int == 3 })`。回复和自定义操作走 onResponse，避免双重跳转。
-- 手动转发同次点击请复用 responseID。原始回调每次执行，SwiftUI 记住最近 64 个标识。每个原始回调只有一个槽位。共享队列跨窗口，最多保留最近 64 个待处理点击，退出进程后清空。切换账号调用 `clearPendingTaps()`。
+- 手动转发同次点击请复用 responseID。原始回调每次执行，每个原始回调只有一个槽位。SwiftUI 只用最近 64 个标识去重。各窗口共用暂存，退出进程后清空。切换账号调用 `clearPendingTaps()`。
 - 角标用 `try await APNsManager.shared.setBadgeCount(5)` 和 `try await APNsManager.shared.clearBadge()`。iOS 15 同步写入无法报告错误。
 
 在包根目录运行 `swift test`。在 Xcode 选择 iOS 模拟器运行 Product → Test，使用 Product → Build Documentation 查看 DocC。

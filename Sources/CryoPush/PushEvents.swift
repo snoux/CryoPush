@@ -15,7 +15,7 @@ public struct PushNotification {
     }
 }
 
-/// 在主执行器上串行分发通知。每个管理器独立持有队列。 Serialize delivery on the main actor with one queue per manager.
+/// 在主执行器上串行分发通知。每个管理器只暂存最后一次点击。 Each manager keeps only the latest pending tap on the main actor.
 @MainActor
 final class PushEvents {
     /// 可见视图提供的回调。 Callbacks installed by visible views.
@@ -30,13 +30,9 @@ final class PushEvents {
 
     /// 点击及其分发状态，页面重现时不再次切换模块。 Keep routing state across page appearances.
     private final class Pending {
-        /// 系统响应标识，等待页面期间保持去重。 Keep this ID protected while awaiting a page.
-        let responseID: String?
-
-        /// 保存载荷和可选去重标识。 Store the payload and optional deduplication key.
-        init(_ notification: PushNotification, id: String?) {
+        /// 每次新点击都有独立的路由状态。 Each tap starts with its own routing state.
+        init(_ notification: PushNotification) {
             self.notification = notification
-            self.responseID = id
         }
 
         /// 业务页面需要处理的载荷。 Payload awaiting a consumer.
@@ -49,18 +45,18 @@ final class PushEvents {
     private var listeners: [UUID: Listener] = [:]
     /// 首次注册顺序，替换闭包不改变优先级。 Replacement preserves first-registration priority.
     private var order: [UUID] = []
-    /// 按到达顺序保留未消费的点击。 Pending taps in arrival order.
-    private var pending: [Pending] = []
-    /// 最近已接收的系统响应标识，避免同一响应重复进入队列。 Recent response identifiers used to suppress retries.
+    /// 尚未消费的最新点击。 Only the most recent unconsumed tap.
+    private var pending: Pending?
+    /// 仅记录最近 64 个标识，防止重复转发覆盖新点击。 Keep IDs only so a replay cannot replace a newer tap.
     private var recent: [String] = []
     /// 等待根视图完成初始化。 Wait for root initialization.
     private var ready = false
     /// 合并同一轮 SwiftUI 挂载过程中产生的多次检查。 Coalesce checks during a SwiftUI update.
     private var scheduled = false
-    /// 回调重入时由当前循环继续处理。 Prevent nested drains from consuming the same tap.
-    private var draining = false
+    /// 回调中收到的新点击延后处理，避免递归交付。 Defer reentrant taps to avoid recursive delivery.
+    private var delivering = false
 
-    /// 切换根视图的交付开关，暂停时仍保存点击。 Pause or resume delivery without discarding pending taps.
+    /// 切换根视图的交付开关，暂停时仍保存点击。 Pause or resume delivery without discarding the latest tap.
     /// - Parameter value: 为 true 时允许分发和消费。 True enables routing and consumption.
     func setReady(_ value: Bool) {
         ready = value
@@ -91,70 +87,69 @@ final class PushEvents {
         }
     }
 
-    /// 保存点击，最多保留最近 64 条，避免无匹配页面时无限增长。 Retain at most the last 64 pending taps.
+    /// 只替换未交付的点击。原始回调始终先执行，可清除暂存或暂停分发。
+    /// Replace only a pending tap. The raw callback runs before delivery and may clear or pause it.
     /// - Parameters:
     ///   - notification: 点击对应的载荷。 Payload associated with the tap.
-    ///   - id: 同一系统响应的稳定标识。缺省时每次转发均视作新点击。 Response identity. Nil treats each call as a new tap.
-    func enqueue(_ notification: PushNotification, id: String?) {
+    ///   - id: 同次响应的稳定标识，nil 不去重。 Stable response ID, or nil to disable deduplication.
+    ///   - forwardRaw: 每次转发均调用，包括重复响应。 Called even for duplicate responses.
+    func receiveTap(_ notification: PushNotification, id: String?, forwardRaw: () -> Void = {}) {
         if let id {
-            guard !recent.contains(id), !pending.contains(where: { $0.responseID == id }) else { return }
+            guard !recent.contains(id) else {
+                forwardRaw()
+                return
+            }
             recent.append(id)
             if recent.count > 64 { recent.removeFirst() }
         }
-        pending.append(Pending(notification, id: id))
-        if pending.count > 64 { pending.removeFirst() }
-        schedule()
-    }
-
-    /// 清除尚未处理的点击，供注销或切换账号时使用。 Discard pending taps on account changes.
-    func clear() { pending.removeAll() }
-
-    /// 等本轮视图挂载结束后再检查，避免子页面早于根视图拿到冷启动事件。 Defer until the current view mounting pass completes.
-    private func schedule() {
-        guard ready, !scheduled, !pending.isEmpty else { return }
-        scheduled = true
-        Task { @MainActor in
-            scheduled = false
-            drain()
+        let item = Pending(notification)
+        pending = item
+        forwardRaw()
+        guard pending === item else { return }
+        if delivering {
+            schedule()
+        } else {
+            deliverPending()
         }
     }
 
-    /// 先分发再消费。未匹配的事件继续等待，不阻塞后续其他类型的点击。 Route before consumption. Unmatched taps do not block other modules.
-    func drain() {
-        guard !draining else { return }
-        draining = true
-        defer { draining = false }
-        /// 每轮只处理开始时的事件，回调新入队的点击留给下一轮。 Defer reentrant arrivals to the next turn.
-        var index = 0
-        for _ in 0..<pending.count {
-            guard ready, index < pending.count else { break }
-            let item = pending[index]
-            /// 清空或溢出会移动队首，下一轮从头检查。 Restart next turn if clearing or eviction shifted the queue.
-            func isCurrent() -> Bool {
-                ready && index < pending.count && pending[index] === item
-            }
-            if !item.routed {
-                for id in order {
-                    guard case .route(let route) = listeners[id] else { continue }
-                    item.routed = true
-                    route(item.notification)
-                    break
-                }
-            }
-            guard isCurrent() else { return }
-            var consumed = false
+    /// 清除未消费的点击，保留去重记录。 Discard the pending tap without forgetting recent IDs.
+    func clear() { pending = nil }
+
+    /// 等本轮视图挂载结束后再检查，避免子页面早于根视图拿到冷启动事件。 Defer until the current view mounting pass completes.
+    private func schedule() {
+        guard ready, !scheduled, pending != nil else { return }
+        scheduled = true
+        Task { @MainActor in
+            scheduled = false
+            deliverPending()
+        }
+    }
+
+    /// 先路由再匹配。回调可能清除或替换点击，交付前必须重新检查。
+    /// Route before matching. Callbacks may clear or replace the tap, so check its identity before delivery.
+    func deliverPending() {
+        guard ready, !delivering, let item = pending else { return }
+        delivering = true
+        defer { delivering = false }
+
+        if !item.routed {
             for id in order {
-                guard case let .tap(matches, action) = listeners[id] else { continue }
-                let matched = matches(item.notification)
-                /// 回调可能暂停交付或清空队列。 Revalidate after callbacks before removing this exact tap.
-                guard isCurrent() else { return }
-                guard matched, listeners[id] != nil else { continue }
-                pending.remove(at: index)
-                consumed = true
-                action(item.notification)
+                guard case .route(let route) = listeners[id] else { continue }
+                item.routed = true
+                route(item.notification)
                 break
             }
-            if !consumed { index += 1 }
+        }
+        guard ready, pending === item else { return }
+        for id in order {
+            guard case let .tap(matches, action) = listeners[id] else { continue }
+            let matched = matches(item.notification)
+            guard ready, pending === item else { return }
+            guard matched, listeners[id] != nil else { continue }
+            pending = nil
+            action(item.notification)
+            return
         }
     }
 }

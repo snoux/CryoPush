@@ -8,9 +8,15 @@ Register with APNs, request permission and handle notifications in SwiftUI. Requ
 
 ## Install
 
-In Xcode, choose **File → Add Package Dependencies…**, enter [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git), select **Exact Version** [1.0.1](https://github.com/snoux/CryoPush/releases/tag/1.0.1) and link CryoPush to the app target. Enable **Signing & Capabilities → Push Notifications**. For silent background work also enable **Background Modes → Remote notifications**.
+In Xcode, choose **File → Add Package Dependencies…**, enter [https://github.com/snoux/CryoPush.git](https://github.com/snoux/CryoPush.git), select **Exact Version** [1.0.2](https://github.com/snoux/CryoPush/releases/tag/1.0.2) and link CryoPush to the app target. Enable **Signing & Capabilities → Push Notifications**. For silent background work also enable **Background Modes → Remote notifications**.
 
-**Fixes in 1.0.1** Duplicate taps are queued only once while the page loads. Updating a listener preserves its position. Unsubscribing during a broadcast takes effect immediately. Clearing the queue inside a callback leaves newly queued events intact.
+**Delivery change in 1.0.2**　SwiftUI keeps only the latest body tap while waiting for readiness or a matching listener. Version 1.0.1 buffered up to 64 taps. Even after `onPushRoute`, a new tap replaces any tap that has yet to reach `onPushTap`.
+
+When a matching listener is ready, `onPushTap` can run after `onResponse` and before `didReceiveResponse` returns. Use `onResponse` to observe every action.
+
+## Notification delivery
+
+![Live receipts broadcast immediately. SwiftUI deduplicates taps by response ID and delivers only the latest pending tap to the first match.](assets/tap-flow-en.svg)
 
 ## Handle a tap
 
@@ -246,7 +252,7 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
 - No prompt? Check `authorizationStatus()` and direct users to Settings after denial. Registration is independent of presentation permission.
 - Missing tap? Check forwarding, the top-level type and modifier order. Use `.cryoPush().pushReady(ready)` on one stable root. Readiness defaults to true. Subscriptions follow onAppear and onDisappear. Live receipts broadcast without replay.
 - Cold-start taps wait for readiness. onPushRoute selects the module and the first matching onPushTap consumes the default action. For other schemas use `.onPushTap(where: { $0.userInfo["kind"] as? Int == 3 })`. Handle replies and custom actions in onResponse. Avoid navigating twice.
-- Reuse responseID across delivery paths. Raw callbacks run each time, with one handler per property. SwiftUI remembers the last 64 IDs. The process-wide queue spans windows, holds the latest 64 pending taps and resets on termination. Call `clearPendingTaps()` when switching accounts.
+- Reuse responseID across delivery paths. Raw callbacks run each time, with one handler per property. SwiftUI uses the last 64 IDs only for deduplication. Windows share pending state, which resets on termination. Call `clearPendingTaps()` when switching accounts.
 - Use `try await APNsManager.shared.setBadgeCount(5)` and `try await APNsManager.shared.clearBadge()`. The synchronous iOS 15 setter cannot report errors.
 
 Run `swift test` at the package root. In Xcode choose an iOS simulator for Product → Test and use Product → Build Documentation for DocC.
